@@ -17,7 +17,7 @@ persist = true
 head_sampling_rate = 1
 
 [placement]
-mode = "smart"
+mode = "targeted"
 region = "aws:us-east-1"
 
 # ====================================================================================
