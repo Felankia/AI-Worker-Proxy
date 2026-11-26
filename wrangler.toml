@@ -18,7 +18,7 @@ head_sampling_rate = 1
 
 [placement]
 mode = "targeted"
-region = "gcp:us-central1"
+region = "gcp:us-west1"
 
 # ====================================================================================
 # ROUTING
