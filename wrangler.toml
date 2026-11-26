@@ -18,7 +18,7 @@ head_sampling_rate = 1
 
 [placement]
 mode = "targeted"
-region = "aws:us-east-1"
+region = "gcp:us-central1"
 
 # ====================================================================================
 # ROUTING
