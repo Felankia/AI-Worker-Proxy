@@ -316,18 +316,27 @@ export class GoogleProvider extends BaseProvider {
               // Fall back to empty object if arguments are not valid JSON
               parsedArgs = {};
             }
-            const part: Record<string, unknown> = {
-              functionCall: {
-                name: toolCall.function.name,
-                args: parsedArgs,
-              },
+            // const part: Record<string, unknown> = {
+            //   functionCall: {
+            //     name: toolCall.function.name,
+            //     args: parsedArgs,
+            //   },
+            // };
+            // // Restore thought signature from encoded tool call ID
+            // const sig = decodeThoughtSignature(toolCall.id);
+            // if (sig) {
+            //   part.thoughtSignature = sig;
+            // }
+            const functionCallObj: Record<string, unknown> = {
+              name: toolCall.function.name,
+              args: parsedArgs,
             };
-            // Restore thought signature from encoded tool call ID
-            const sig = decodeThoughtSignature(toolCall.id);
             if (sig) {
-              // part.thoughtSignature = sig;
-              part.functionCall.thoughtSignature = sig;
+              functionCallObj.thoughtSignature = sig;
             }
+            const part: Record<string, unknown> = {
+              functionCall: functionCallObj,
+            };
             parts.push(part as Part);
           }
         }
