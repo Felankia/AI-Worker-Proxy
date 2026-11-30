@@ -51,7 +51,7 @@ export class GoogleProvider extends BaseProvider {
           functionDeclarations: request.tools.map((tool) => ({
             name: tool.function.name,
             description: tool.function.description || '',
-            parameters: tool.function.parameters || {},
+            parameters: cleanSchemaForGemini(tool.function.parameters || {}),
           })),
         });
       }
@@ -357,4 +357,44 @@ export class GoogleProvider extends BaseProvider {
 
     return { systemInstruction, contents };
   }
+}
+
+/**
+ * 递归清洗 JSON Schema，移除 Google Gemini 不支持的字段
+ */
+function cleanSchemaForGemini(schema: any): any {
+  if (!schema || typeof schema !== 'object') return schema;
+
+  const newSchema = { ...schema };
+
+  // 移除不支持的字段
+  delete newSchema.exclusiveMinimum;
+  delete newSchema.exclusiveMaximum;
+  
+  // 可选：如果业务强依赖 exclusive 逻辑，可以在这里做近似转换
+  // 例如：如果存在 exclusiveMinimum，可以设置 minimum 为一个极小增量
+  // 但通常直接删除并依靠后端代码校验更安全
+
+  // 递归处理 properties
+  if (newSchema.properties) {
+    const cleanedProps: Record<string, any> = {};
+    for (const key in newSchema.properties) {
+      cleanedProps[key] = cleanSchemaForGemini(newSchema.properties[key]);
+    }
+    newSchema.properties = cleanedProps;
+  }
+
+  // 递归处理 items (数组元素)
+  if (newSchema.items) {
+    newSchema.items = cleanSchemaForGemini(newSchema.items);
+  }
+  
+  // 递归处理 allOf / anyOf / oneOf
+  ['allOf', 'anyOf', 'oneOf'].forEach(key => {
+    if (newSchema[key] && Array.isArray(newSchema[key])) {
+      newSchema[key] = newSchema[key].map((item: any) => cleanSchemaForGemini(item));
+    }
+  });
+
+  return newSchema;
 }
