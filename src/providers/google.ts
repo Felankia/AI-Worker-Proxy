@@ -51,7 +51,7 @@ export class GoogleProvider extends BaseProvider {
           functionDeclarations: request.tools.map((tool) => ({
             name: tool.function.name,
             description: tool.function.description || '',
-            parameters: cleanSchemaForGemini(tool.function.parameters || {})
+            parameters: cleanSchemaForGemini(tool.function.parameters || {}),
           })),
         });
       }
