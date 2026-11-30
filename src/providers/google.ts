@@ -370,7 +370,7 @@ function cleanSchemaForGemini(schema: any): any {
   // 移除不支持的字段
   delete newSchema.exclusiveMinimum;
   delete newSchema.exclusiveMaximum;
-  
+
   // 可选：如果业务强依赖 exclusive 逻辑，可以在这里做近似转换
   // 例如：如果存在 exclusiveMinimum，可以设置 minimum 为一个极小增量
   // 但通常直接删除并依靠后端代码校验更安全
@@ -388,9 +388,9 @@ function cleanSchemaForGemini(schema: any): any {
   if (newSchema.items) {
     newSchema.items = cleanSchemaForGemini(newSchema.items);
   }
-  
+
   // 递归处理 allOf / anyOf / oneOf
-  ['allOf', 'anyOf', 'oneOf'].forEach(key => {
+  ['allOf', 'anyOf', 'oneOf'].forEach((key) => {
     if (newSchema[key] && Array.isArray(newSchema[key])) {
       newSchema[key] = newSchema[key].map((item: any) => cleanSchemaForGemini(item));
     }
