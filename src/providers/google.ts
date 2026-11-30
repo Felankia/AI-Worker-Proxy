@@ -195,8 +195,8 @@ export class GoogleProvider extends BaseProvider {
               const index = toolCallCount++;
               const callId = encodeToolCallId(
                 // (p as Record<string, unknown>).thoughtSignature as string
-                ((p.functionCall as Record<string, unknown>)?.thoughtSignature as string) 
-                ?? `stream-sig-${Date.now()}-${toolCallCount}`
+                ((p.functionCall as Record<string, unknown>)?.thoughtSignature as string) ??
+                  `stream-sig-${Date.now()}-${toolCallCount}`
               );
               await writer.write(
                 session.toolCallStartChunk(index, callId, p.functionCall!.name || '')
