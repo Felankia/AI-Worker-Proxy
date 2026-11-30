@@ -330,10 +330,8 @@ export class GoogleProvider extends BaseProvider {
               name: toolCall.function.name,
               args: parsedArgs,
             };
-            // if (sig) {
-            //   part.thoughtSignature = sig;
-            // }
             if (sig) {
+              // part.thoughtSignature = sig;
               functionCallObj.thoughtSignature = sig;
             }
             const part: Record<string, unknown> = {
