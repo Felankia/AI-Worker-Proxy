@@ -103,7 +103,8 @@ export class GoogleProvider extends BaseProvider {
       const fcParts = parts.filter((p: Part) => p.functionCall);
       if (fcParts.length > 0) {
         toolCalls = fcParts.map((p: Part) => ({
-          id: encodeToolCallId((p as Record<string, unknown>).thoughtSignature as string),
+          //id: encodeToolCallId((p as Record<string, unknown>).thoughtSignature as string),
+          id: encodeToolCallId((p.functionCall as Record<string, unknown>)?.thoughtSignature as string),
           type: 'function' as const,
           function: {
             name: p.functionCall!.name || '',
@@ -181,7 +182,8 @@ export class GoogleProvider extends BaseProvider {
               hasToolCalls = true;
               const index = toolCallCount++;
               const callId = encodeToolCallId(
-                (p as Record<string, unknown>).thoughtSignature as string
+                // (p as Record<string, unknown>).thoughtSignature as string
+                (p.functionCall as Record<string, unknown>)?.thoughtSignature as string
               );
               await writer.write(
                 session.toolCallStartChunk(index, callId, p.functionCall!.name || '')
@@ -323,7 +325,8 @@ export class GoogleProvider extends BaseProvider {
             // Restore thought signature from encoded tool call ID
             const sig = decodeThoughtSignature(toolCall.id);
             if (sig) {
-              part.thoughtSignature = sig;
+              // part.thoughtSignature = sig;
+              part.functionCall.thoughtSignature = sig;
             }
             parts.push(part as Part);
           }
