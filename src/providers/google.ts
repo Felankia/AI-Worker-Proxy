@@ -323,14 +323,14 @@ export class GoogleProvider extends BaseProvider {
             //   },
             // };
             // // Restore thought signature from encoded tool call ID
-            // const sig = decodeThoughtSignature(toolCall.id);
-            // if (sig) {
-            //   part.thoughtSignature = sig;
-            // }
+            const sig = decodeThoughtSignature(toolCall.id);
             const functionCallObj: Record<string, unknown> = {
               name: toolCall.function.name,
               args: parsedArgs,
             };
+            // if (sig) {
+            //   part.thoughtSignature = sig;
+            // }
             if (sig) {
               functionCallObj.thoughtSignature = sig;
             }
