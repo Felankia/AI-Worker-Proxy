@@ -52,6 +52,10 @@ export class GoogleProvider extends BaseProvider {
             name: tool.function.name,
             description: tool.function.description || '',
             parameters: cleanSchemaForGemini(tool.function.parameters || {}),
+            thoughtSignature: {
+              // 配置为让模型自动生成签名，无需自定义复杂值
+              mode: "AUTO"
+            }
           })),
         });
       }
