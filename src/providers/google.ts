@@ -104,7 +104,9 @@ export class GoogleProvider extends BaseProvider {
       if (fcParts.length > 0) {
         toolCalls = fcParts.map((p: Part) => ({
           //id: encodeToolCallId((p as Record<string, unknown>).thoughtSignature as string),
-          id: encodeToolCallId((p.functionCall as Record<string, unknown>)?.thoughtSignature as string),
+          id: encodeToolCallId(
+            (p.functionCall as Record<string, unknown>)?.thoughtSignature as string
+          ),
           type: 'function' as const,
           function: {
             name: p.functionCall!.name || '',
