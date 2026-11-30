@@ -102,17 +102,27 @@ export class GoogleProvider extends BaseProvider {
     if (parts) {
       const fcParts = parts.filter((p: Part) => p.functionCall);
       if (fcParts.length > 0) {
-        toolCalls = fcParts.map((p: Part) => ({
-          //id: encodeToolCallId((p as Record<string, unknown>).thoughtSignature as string),
-          id: encodeToolCallId(
-            (p.functionCall as Record<string, unknown>)?.thoughtSignature as string
-          ),
-          type: 'function' as const,
-          function: {
-            name: p.functionCall!.name || '',
-            arguments: JSON.stringify(p.functionCall!.args || {}),
-          },
-        }));
+        // toolCalls = fcParts.map((p: Part) => ({
+        //   id: encodeToolCallId((p as Record<string, unknown>).thoughtSignature as string),
+        //   type: 'function' as const,
+        //   function: {
+        //     name: p.functionCall!.name || '',
+        //     arguments: JSON.stringify(p.functionCall!.args || {}),
+        //   },
+        // }));
+        toolCalls = fcParts.map((p: Part, idx: number) => {
+          const sig = (p.functionCall as Record<string, unknown>)?.thoughtSignature as string;
+          // 兜底：如果 Gemini 返回的调用确实没有签名，生成一个兼容占位符避免空值
+          const validSig = sig ?? `fallback-sig-${Date.now()}-${idx}`;
+          return {
+            id: encodeToolCallId(validSig),
+            type: 'function' as const,
+            function: {
+              name: p.functionCall!.name || '',
+              arguments: JSON.stringify(p.functionCall!.args || {}),
+            },
+          };
+        });
       }
     }
 
@@ -185,7 +195,8 @@ export class GoogleProvider extends BaseProvider {
               const index = toolCallCount++;
               const callId = encodeToolCallId(
                 // (p as Record<string, unknown>).thoughtSignature as string
-                (p.functionCall as Record<string, unknown>)?.thoughtSignature as string
+                ((p.functionCall as Record<string, unknown>)?.thoughtSignature as string) 
+                ?? `stream-sig-${Date.now()}-${toolCallCount}`
               );
               await writer.write(
                 session.toolCallStartChunk(index, callId, p.functionCall!.name || '')
@@ -330,8 +341,10 @@ export class GoogleProvider extends BaseProvider {
               name: toolCall.function.name,
               args: parsedArgs,
             };
-            if (sig) {
-              // part.thoughtSignature = sig;
+            // if (sig) {
+            //   part.thoughtSignature = sig;
+            // }
+            if (sig && typeof sig === 'string' && sig.length > 5) {
               functionCallObj.thoughtSignature = sig;
             }
             const part: Record<string, unknown> = {
