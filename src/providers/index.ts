@@ -1,6 +1,5 @@
 import { AIProvider } from './base';
 import { AnthropicProvider } from './anthropic';
-import { GoogleProvider } from './google';
 import { OpenAIProvider } from './openai';
 import { CloudflareAIProvider } from './cloudflare-ai';
 import { ProviderConfig, Env } from '../types';
@@ -17,7 +16,14 @@ export function createProvider(config: ProviderConfig, env: Env): AIProvider {
       return new AnthropicProvider(config.model, config.baseUrl);
 
     case 'google':
-      return new GoogleProvider(config.model, undefined, config.grounding);
+      // Gemini is served solely through the native passthrough at /google/*.
+      // The old OpenAI<->generateContent converter is gone: it silently dropped
+      // thought signatures, merged parallel calls and desynced stream indexes,
+      // which is what broke tool calling.
+      throw new Error(
+        'google provider does not support chat() — route the request to the native ' +
+          'endpoint instead (POST /google/v1beta/models/<model>:generateContent)'
+      );
 
     case 'openai':
       return new OpenAIProvider(config.model);

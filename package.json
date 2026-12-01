@@ -9,7 +9,8 @@
     "lint": "eslint src",
     "format": "prettier --write \"src/**/*.ts\"",
     "type-check": "tsc --noEmit",
-    "check": "tsc --noEmit && eslint src"
+    "test": "node test/google-native.test.mjs",
+    "check": "tsc --noEmit && eslint src && node test/google-native.test.mjs"
   },
   "keywords": [
     "cloudflare",

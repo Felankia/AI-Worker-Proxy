@@ -209,7 +209,86 @@ curl -N -X POST https://ai-proxy.YOUR-USERNAME.workers.dev/anthropic/v1/messages
   }'
 ```
 
-> **How it works**: When you send an Anthropic-format request to a model using an `anthropic` or `anthropic-compatible` provider, the proxy forwards the request natively without any format conversion — preserving all Anthropic-specific features (system messages, content blocks, tool use, streaming events). If the model uses a different provider (e.g., `openai` or `google`), the proxy automatically converts between formats.
+> **How it works**: When you send an Anthropic-format request to a model using an `anthropic` or `anthropic-compatible` provider, the proxy forwards the request natively without any format conversion — preserving all Anthropic-specific features (system messages, content blocks, tool use, streaming events). If the model uses an `openai` provider, the proxy converts between formats.
+
+---
+
+## 🟦 Google Generative AI Native Passthrough
+
+Gemini is proxied **natively**. The proxy does not translate payloads any more — it
+only swaps the API key and forwards the request, byte for byte. Whatever the Google
+SDK or curl sends is what Google receives: `functionCall`, `functionResponse`,
+`thoughtSignature`, `thinkingConfig`, `safetySettings`, inline media, grounding
+metadata and the SSE / JSON-array stream framing all pass through untouched.
+
+**Mount point:** `https://ai-proxy.YOUR-USERNAME.workers.dev/google/`
+maps 1:1 onto `https://generativelanguage.googleapis.com/`.
+
+**Auth:** your `PROXY_AUTH_TOKEN`, sent as `x-goog-api-key`, `Authorization: Bearer`,
+or `?key=`. The token never reaches Google; the real key is injected server-side and
+rotated on quota / invalid-key failures.
+
+### Python + google-genai SDK
+
+```python
+from google import genai
+from google.genai import types
+
+client = genai.Client(
+    # Must end with /google — the SDK appends /v1beta/models/...
+    http_options={"base_url": "https://ai-proxy.YOUR-USERNAME.workers.dev/google",
+                  "api_version": "v1beta"},
+    api_key="my-secret-password-123",   # your PROXY_AUTH_TOKEN
+)
+
+response = client.models.generate_content(
+    model="gemini-2.5-flash",
+    contents="Weather in Paris?",
+    config=types.GenerateContentConfig(
+        tools=[get_weather],            # native function declarations
+        thinking_config=types.ThinkingConfig(thinking_budget=128),
+    ),
+)
+```
+
+### With curl (streaming, tool call round trip)
+
+```bash
+curl -N -X POST "https://ai-proxy.YOUR-USERNAME.workers.dev/google/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse" \
+  -H "Content-Type: application/json" \
+  -H "x-goog-api-key: my-secret-password-123" \
+  -d '{
+    "contents": [
+      {"role": "user", "parts": [{"text": "Weather in Paris?"}]},
+      {"role": "model", "parts": [{"functionCall": {"name": "get_weather", "args": {"city": "Paris"}}, "thoughtSignature": "..."}]},
+      {"role": "user", "parts": [{"functionResponse": {"name": "get_weather", "response": {"temp": 21}}}]}
+    ],
+    "tools": [{"functionDeclarations": [{"name": "get_weather",
+      "parameters": {"type": "OBJECT", "properties": {"city": {"type": "STRING"}}}}]}]
+  }'
+```
+
+### Mixing aliases and raw model ids
+
+The `model` segment in the URL is resolved against `routes.json`:
+
+1. an alias whose route points at a `google` provider → rewritten to its real model
+2. a route already naming that model → used as is
+3. anything else → sent upstream unchanged, with the default Google credentials
+
+So `/google/v1beta/models/fast:generateContent` and
+`/google/v1beta/models/gemini-2.5-flash:generateContent` can both work. To supply
+credentials for raw model ids that have no route, name the env vars explicitly:
+
+```
+GOOGLE_NATIVE_API_KEYS=GOOGLE_KEY_1,GOOGLE_KEY_2
+```
+
+> **Note**: `POST /v1/chat/completions` with a `google` route now returns `400`
+> pointing at the native endpoint. The old OpenAI→Gemini converter was removed
+> because translating tool calls through it was lossy (dropped thought signatures,
+> merged parallel calls, desynced stream indexes). Point Gemini clients at
+> `/google/` instead.
 
 ---
 
@@ -247,7 +326,7 @@ Edit the `ROUTES_CONFIG` GitHub Variable (or `routes.json` in the repo, if you d
 |---|---|---|
 | `anthropic` | Anthropic official API | No |
 | `anthropic-compatible` | Third-party Anthropic-compatible API | **Yes** |
-| `google` | Google Gemini API | No |
+| `google` | Google Gemini API — **native passthrough only**, served at `/google/` (`baseUrl` overrides the upstream host, e.g. for a regional or test endpoint) | No |
 | `openai` | OpenAI official API | No |
 | `openai-compatible` | Third-party OpenAI-compatible API | **Yes** |
 | `cloudflare-ai` | Cloudflare Workers AI binding | No |

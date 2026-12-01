@@ -5,6 +5,20 @@ import { ProxyError } from './utils/error-handler';
 // limit Cloudflare puts on text bindings. See scripts/generate-routes.mjs.
 import bundledRoutes from '../routes.json';
 
+/**
+ * Google is native-only.
+ *
+ * The previous OpenAI-format converter emitted `generateContent` payloads that
+ * lost thought signatures, coalesced parallel tool calls and desynced stream
+ * indexes — so tool calling was never reliably fixable inside the translation
+ * layer. Gemini traffic now goes through the transparent `/google/*` mount
+ * (see src/native/google.ts); this filter keeps mixed routes working instead of
+ * failing the whole request when a route also lists a google provider.
+ */
+function isGoogleNativeOnly(provider: ProviderConfig): boolean {
+  return provider.provider === 'google';
+}
+
 export class Router {
   private routes: RouteConfig;
 
@@ -28,6 +42,14 @@ export class Router {
       owned_by: 'ai-worker-proxy',
       permission: [],
     }));
+  }
+
+  /**
+   * Read-only view of the whole routing table. Used by the native Google
+   * passthrough to look up aliases and google-backed credentials.
+   */
+  getRoutes(): RouteConfig {
+    return this.routes;
   }
 
   /**
@@ -63,8 +85,21 @@ export class Router {
       throw new ProxyError('Model name is required', 400);
     }
 
-    // Use override providers if provided, otherwise look up from config
-    const providers = overrideProviders ?? this.getProvidersForModel(model);
+    const configured = overrideProviders ?? this.getProvidersForModel(model);
+
+    // Google routes are native-only; see isGoogleNativeOnly().
+    const providers = configured.filter((p) => !isGoogleNativeOnly(p));
+
+    if (providers.length === 0) {
+      return {
+        success: false,
+        error:
+          `Model "${model}" is backed by a google provider only. Gemini is served ` +
+          `natively — call POST /google/v1beta/models/<model>:generateContent ` +
+          `(see README: "Google Generative AI 原生直通").`,
+        statusCode: 400,
+      };
+    }
 
     // Reorder: preferred type first, rest after
     const orderedProviders = preferredType

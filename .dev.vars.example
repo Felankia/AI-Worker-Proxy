@@ -28,3 +28,8 @@ THOENHUB_KEY=th-...
 
 # Optional: overrides the bundled routes.json at runtime
 # ROUTES_CONFIG={"test":[{"provider":"google","model":"gemini-2.0-flash-exp","apiKeys":["GOOGLE_KEY_1"]}]}
+
+# Optional: env var NAMES to use as credentials for native Google requests
+# (/google/...) whose model id has no route entry. Falls back to the apiKeys of
+# the first google provider in routes.json.
+# GOOGLE_NATIVE_API_KEYS=GOOGLE_KEY_1,GOOGLE_KEY_2

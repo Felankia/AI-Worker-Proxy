@@ -112,7 +112,11 @@ export interface ProviderConfig {
   model: string;
   apiKeys: string[];
   baseUrl?: string;
-  /** Enable Google Search grounding (Google provider only) */
+  /**
+   * Deprecated — ignored. Gemini traffic is a native passthrough now: send
+   * `tools: [{ googleSearch: {} }]` in the request body instead of configuring
+   * grounding here.
+   */
   grounding?: boolean;
 }
 

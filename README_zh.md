@@ -217,7 +217,82 @@ curl -N -X POST https://ai-proxy.YOUR-USERNAME.workers.dev/anthropic/v1/messages
   }'
 ```
 
-> **工作原理**：当你向使用了 `anthropic` 或 `anthropic-compatible` 类型 provider 的模型发送 Anthropic 格式请求时，代理会直接转发原始格式，不做任何转换——保留所有 Anthropic 特有的功能（system messages、content blocks、tool use、流式事件）。如果模型使用的是其他类型 provider（如 `openai` 或 `google`），代理会自动在格式之间进行转换。
+> **工作原理**：当你向使用了 `anthropic` 或 `anthropic-compatible` 类型 provider 的模型发送 Anthropic 格式请求时，代理会直接转发原始格式，不做任何转换——保留所有 Anthropic 特有的功能（system messages、content blocks、tool use、流式事件）。如果模型使用的是 `openai` 类型 provider，代理会自动在格式之间进行转换。
+
+---
+
+## 🟦 Google Generative AI 原生直通
+
+Gemini 现在是**原生代理**：代理不再翻译请求体，只替换 API key 后原样转发，一个字节都不改。
+你发什么 Google 就收什么——`functionCall`、`functionResponse`、`thoughtSignature`、
+`thinkingConfig`、`safetySettings`、内联媒体、grounding metadata，以及 SSE / JSON 数组两种流式格式，
+全部原样透传。
+
+**挂载点**：`https://ai-proxy.YOUR-USERNAME.workers.dev/google/`
+与 `https://generativelanguage.googleapis.com/` 一一对应。
+
+**鉴权**：使用你的 `PROXY_AUTH_TOKEN`，可通过 `x-goog-api-key`、`Authorization: Bearer`
+或 `?key=` 传入。该令牌不会发往 Google，真实 key 在服务端注入，并在配额耗尽 / key 失效时自动轮换。
+
+### Python + google-genai SDK
+
+```python
+from google import genai
+from google.genai import types
+
+client = genai.Client(
+    # 必须以 /google 结尾，SDK 会自行拼接 /v1beta/models/...
+    http_options={"base_url": "https://ai-proxy.YOUR-USERNAME.workers.dev/google",
+                  "api_version": "v1beta"},
+    api_key="my-secret-password-123",   # 你的 PROXY_AUTH_TOKEN
+)
+
+response = client.models.generate_content(
+    model="gemini-2.5-flash",
+    contents="巴黎天气如何？",
+    config=types.GenerateContentConfig(
+        tools=[get_weather],            # 原生函数声明
+        thinking_config=types.ThinkingConfig(thinking_budget=128),
+    ),
+)
+```
+
+### curl（流式 + 工具调用往返）
+
+```bash
+curl -N -X POST "https://ai-proxy.YOUR-USERNAME.workers.dev/google/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse" \
+  -H "Content-Type: application/json" \
+  -H "x-goog-api-key: my-secret-password-123" \
+  -d '{
+    "contents": [
+      {"role": "user", "parts": [{"text": "巴黎天气如何？"}]},
+      {"role": "model", "parts": [{"functionCall": {"name": "get_weather", "args": {"city": "Paris"}}, "thoughtSignature": "..."}]},
+      {"role": "user", "parts": [{"functionResponse": {"name": "get_weather", "response": {"temp": 21}}}]}
+    ],
+    "tools": [{"functionDeclarations": [{"name": "get_weather",
+      "parameters": {"type": "OBJECT", "properties": {"city": {"type": "STRING"}}}}]}]
+  }'
+```
+
+### 别名与原始模型名混用
+
+URL 里的 `model` 段会先在 `routes.json` 中解析：
+
+1. 命中指向 `google` provider 的别名 → 替换成真实模型名
+2. 命中已经使用该模型的路由 → 直接使用
+3. 都不命中 → 原样发给上游，使用默认 Google 凭据
+
+因此 `/google/v1beta/models/fast:generateContent` 和
+`/google/v1beta/models/gemini-2.5-flash:generateContent` 都能用。若想让没有路由的原始模型名也能用，
+显式指定环境变量名：
+
+```
+GOOGLE_NATIVE_API_KEYS=GOOGLE_KEY_1,GOOGLE_KEY_2
+```
+
+> **注意**：用 `google` 路由请求 `POST /v1/chat/completions` 现在会返回 `400` 并提示改用原生端点。
+> 旧的 OpenAI→Gemini 转换层已移除——它会在转换中丢失 thought signature、合并并行工具调用、
+> 打乱流式 index，这正是 tool call 反复出错的根源。Gemini 客户端请改用 `/google/`。
 
 ---
 
@@ -255,7 +330,7 @@ curl -N -X POST https://ai-proxy.YOUR-USERNAME.workers.dev/anthropic/v1/messages
 |---|---|---|
 | `anthropic` | Anthropic 官方 API | 否 |
 | `anthropic-compatible` | 第三方 Anthropic 兼容 API | **是** |
-| `google` | Google Gemini API | 否 |
+| `google` | Google Gemini API —— **仅原生直通**，由 `/google/` 提供（`baseUrl` 可覆盖上游域名，用于区域或测试端点） | 否 |
 | `openai` | OpenAI 官方 API | 否 |
 | `openai-compatible` | 第三方 OpenAI 兼容 API | **是** |
 | `cloudflare-ai` | Cloudflare Workers AI 绑定 | 否 |
@@ -289,7 +364,7 @@ curl -N -X POST https://ai-proxy.YOUR-USERNAME.workers.dev/anthropic/v1/messages
 | `model` | 是 | 传递给上游 API 的实际模型名称 |
 | `apiKeys` | 是 | 环境变量名数组，系统会按顺序轮换尝试 |
 | `baseUrl` | 特定情况 | OpenAI/Anthropic 兼容协议时必须填写 |
-| `grounding` | 否 | 仅 Google 供应商可用，启用联网搜索 |
+| `grounding` | 否 | 已废弃。Gemini 现在原生透传，联网搜索请在请求体里直接传 `tools: [{"googleSearch": {}}]` |
 
 ### 故障转移示例
 

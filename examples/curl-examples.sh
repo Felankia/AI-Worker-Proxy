@@ -168,4 +168,48 @@ curl -X POST "${ANTHROPIC_URL}" \
   }'
 echo -e "\n"
 
+# =============================================================================
+# Google Gemini — native passthrough (/google/ mirrors generativelanguage.googleapis.com)
+# =============================================================================
+GOOGLE_URL="https://your-worker.workers.dev/google/v1beta/models"
+
+# Example 11: native generateContent with a tool declaration
+echo "11. Gemini native — generateContent"
+curl -X POST "${GOOGLE_URL}/gemini-2.5-flash:generateContent" \
+  -H "Content-Type: application/json" \
+  -H "x-goog-api-key: ${AUTH_TOKEN}" \
+  -d '{
+    "contents": [{"role": "user", "parts": [{"text": "Weather in Paris?"}]}],
+    "tools": [{"functionDeclarations": [{
+      "name": "get_weather",
+      "parameters": {"type": "OBJECT", "properties": {"city": {"type": "STRING"}}}
+    }]}]
+  }'
+echo -e "\n"
+
+# Example 12: native streaming (SSE) — tool call round trip
+echo "12. Gemini native — streamGenerateContent (SSE)"
+curl -N -X POST "${GOOGLE_URL}/gemini-2.5-flash:streamGenerateContent?alt=sse" \
+  -H "Content-Type: application/json" \
+  -H "x-goog-api-key: ${AUTH_TOKEN}" \
+  -d '{
+    "contents": [
+      {"role": "user", "parts": [{"text": "Weather in Paris?"}]},
+      {"role": "model", "parts": [{"functionCall": {"name": "get_weather", "args": {"city": "Paris"}}, "thoughtSignature": "PASTE_SIGNATURE_HERE"}]},
+      {"role": "user", "parts": [{"functionResponse": {"name": "get_weather", "response": {"temp": 21}}}]}
+    ],
+    "tools": [{"functionDeclarations": [{
+      "name": "get_weather",
+      "parameters": {"type": "OBJECT", "properties": {"city": {"type": "STRING"}}}
+    }]}]
+  }'
+echo -e "\n"
+
+# Example 13: same thing with ?key= instead of a header
+echo "13. Gemini native — auth via ?key="
+curl -X POST "${GOOGLE_URL}/gemini-2.5-flash:generateContent?key=${AUTH_TOKEN}" \
+  -H "Content-Type: application/json" \
+  -d '{"contents": [{"role": "user", "parts": [{"text": "Hello"}]}]}'
+echo -e "\n"
+
 echo "=== Examples complete ==="

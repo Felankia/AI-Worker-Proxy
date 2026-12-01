@@ -16,11 +16,18 @@ import {
   AnthropicStreamAdapter,
 } from './utils/anthropic-adapter';
 import { generateId } from './utils/response-mapper';
+import {
+  handleGoogleNative,
+  stripMountPrefix,
+  extractPathModel,
+  isGoogleProxyError,
+} from './native/google';
 
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-api-key',
+  'Access-Control-Allow-Headers':
+    'Content-Type, Authorization, x-api-key, x-goog-api-key, x-goog-api-client',
   'Access-Control-Max-Age': '86400',
 };
 
@@ -44,8 +51,19 @@ export default {
       }
 
       // Everything below requires auth
-      if (!verifyAuth(request, env)) {
+      if (!verifyAuth(request, env, path, url.searchParams)) {
         throw new ProxyError('Unauthorized', 401, 'invalid_auth');
+      }
+
+      // Google Generative AI native passthrough — mount prefix is stripped and
+      // only the API key is substituted. Body bytes are forwarded untouched.
+      if (isGooglePath(path)) {
+        return await handleGoogleNative(request, env, {
+          upstreamPath: stripMountPrefix(path),
+          searchParams: new URLSearchParams(url.searchParams),
+          pathModel: extractPathModel(path),
+          streaming: isGoogleStreamingPath(path, url.searchParams),
+        });
       }
 
       // Models list (requires auth, matching OpenAI behavior)
@@ -68,7 +86,7 @@ export default {
         request.method === 'POST' &&
         (path === '/anthropic/v1/messages' || path === '/anthropic/messages')
       ) {
-        return handleAnthropicChat(request, env);
+        return await handleAnthropicChat(request, env);
       }
 
       // OpenAI-format chat completions — POST only
@@ -76,12 +94,19 @@ export default {
         request.method === 'POST' &&
         (path === '/' || path === '/v1/chat/completions' || path === '/chat/completions')
       ) {
-        return handleChatCompletion(request, env);
+        return await handleChatCompletion(request, env);
       }
 
       throw new ProxyError('Not found', 404);
     } catch (error) {
       console.error('[Worker] Error:', error);
+      // Google-native requests get a Google-shaped error so SDKs can parse it.
+      if (isGoogleProxyError(error)) {
+        return json(
+          { error: { code: error.statusCode, message: error.message, status: error.status } },
+          error.statusCode
+        );
+      }
       const errorResponse = createErrorResponse(error);
       const headers = new Headers(errorResponse.headers);
       for (const [key, value] of Object.entries(CORS_HEADERS)) {
@@ -297,7 +322,12 @@ function json(data: unknown, status = 200): Response {
   });
 }
 
-function verifyAuth(request: Request, env: Env): boolean {
+function verifyAuth(
+  request: Request,
+  env: Env,
+  path: string,
+  searchParams: URLSearchParams
+): boolean {
   if (!env.PROXY_AUTH_TOKEN) {
     console.error('[verifyAuth] PROXY_AUTH_TOKEN not configured — rejecting all requests');
     return false;
@@ -314,7 +344,36 @@ function verifyAuth(request: Request, env: Env): boolean {
   const apiKey = request.headers.get('x-api-key');
   if (apiKey !== null && constantTimeEqual(apiKey, env.PROXY_AUTH_TOKEN)) return true;
 
+  // Google-native style: x-goog-api-key header, or ?key= for browser/curl clients.
+  if (isGooglePath(path)) {
+    const googKey = request.headers.get('x-goog-api-key');
+    if (googKey !== null && constantTimeEqual(googKey, env.PROXY_AUTH_TOKEN)) return true;
+
+    const queryKey = searchParams.get('key');
+    if (queryKey !== null && constantTimeEqual(queryKey, env.PROXY_AUTH_TOKEN)) return true;
+  }
+
   return false;
+}
+
+/**
+ * True for the native Google API surface. The caller authenticates with the
+ * proxy token and this worker swaps in the real key, so `/google/...` mirrors
+ * `https://generativelanguage.googleapis.com/...` one-to-one.
+ */
+function isGooglePath(pathname: string): boolean {
+  return pathname === '/google' || pathname.startsWith('/google/');
+}
+
+/**
+ * Streaming detection for the Google surface: `:streamGenerateContent` and the
+ * bare streaming endpoints. SSE is requested with `alt=sse`; both the SSE stream
+ * and the default JSON-array stream are piped through, only the timeout differs.
+ */
+function isGoogleStreamingPath(pathname: string, searchParams: URLSearchParams): boolean {
+  if (/:streamGenerateContent$/i.test(pathname)) return true;
+  if (/:(streamGenerateContent|streamRawPredict)$/i.test(pathname)) return true;
+  return searchParams.get('alt') === 'sse';
 }
 
 /**

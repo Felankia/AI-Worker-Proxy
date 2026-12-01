@@ -6,6 +6,13 @@
       "apiKeys": ["GOOGLE_KEY_1"]
     }
   ],
+  "gemini-2.5-flash": [
+    {
+      "provider": "google",
+      "model": "gemini-2.5-flash",
+      "apiKeys": ["GOOGLE_KEY_1", "GOOGLE_KEY_2"]
+    }
+  ],
   "deep-think": [
     {
       "provider": "anthropic",
